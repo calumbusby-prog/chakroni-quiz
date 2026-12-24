@@ -87,6 +87,7 @@ svg { display: block; width: 100vw; height: 100vh; }
 #quiz .side button, #quiz .start { text-align: center; }
 #quiz .answers i { float: right; font-style: normal; }
 #studio { transition: opacity 1s; } #studio .beam { transition: opacity .8s; } #studio.tense .beam { opacity: .15; }
+#quiz .count { margin: 0; font-size: 7em; line-height: 1.2; color: #F7C948; animation: ticketIn .4s cubic-bezier(.2, 1.6, .4, 1); }
 #quiz .ticket { position: absolute; top: 5%; left: 12%; right: 12%; display: flex; align-items: center; gap: 1.2em; padding: 1em; text-align: left;
   color: #1A1000; background: #F7C948; border: .15em dashed #8A5A00; border-radius: .8em; animation: ticketIn .8s cubic-bezier(.2, 1.6, .4, 1); }
 #quiz .ticket img { width: 30%; border-radius: .5em; }
@@ -1076,6 +1077,11 @@ svg { display: block; width: 100vw; height: 100vh; }
     "Answer all the questions to win a million euros and claim your Christmas present.",
     "If you get anything wrong, I'll eat your present and you'll never get to see it!",
   ];
+  const OUTRO = [
+    "Congratulations! I won't destroy your present.",
+    "Instead, I'll find someone else's present to destroy.",
+    "Here's your gift!",
+  ];
   const NOPE = { en: "Nope!", ca: "Ai, no!", es: "¡Que no!" };
   const FINAL = { en: "Final answer? Press it again!", ca: "Resposta definitiva? Torna-la a prémer!", es: "¿Respuesta definitiva? ¡Púlsala otra vez!" };
   const quizEl = $("quiz");
@@ -1143,6 +1149,25 @@ svg { display: block; width: 100vw; height: 100vh; }
       };
     }));
   }
+  // The tuxedo Chakroni says each line to camera; a button moves on, and he winks on line number `wink`.
+  let face;
+  async function speak(lines, lastButton, wink) {
+    dogEl.style.display = shadowEl.style.display = "none";
+    face.classList.remove("hehe"); $("fx").before(face);
+    for (const [i, line] of lines.entries()) {
+      const end = i === lines.length - 1;
+      quizEl.innerHTML = `<div class="top"><p class="q">${line}</p><button class="start">${end ? lastButton : "Next · Següent · Siguiente"}</button></div>`;
+      quizEl.classList.remove("hide");
+      face.classList.add("talk");
+      const hush = setTimeout(() => face.classList.remove("talk"), line.length * 45);
+      if (i === wink) { face.classList.add("hehe"); pop("hehe", 530, 235, 30, 4); }
+      const next = quizEl.querySelector("button"); next.focus();
+      await new Promise((res) => { next.onclick = res; });
+      clearTimeout(hush);
+    }
+    quizEl.classList.add("hide");
+    face.remove(); dogEl.style.display = shadowEl.style.display = "";
+  }
   async function quizRoutine() {
     // Arrow keys move between answers, so a remote works as well as a mouse. A held Enter must not confirm an answer.
     document.addEventListener("keydown", (e) => {
@@ -1150,19 +1175,7 @@ svg { display: block; width: 100vw; height: 100vh; }
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], bs = [...quizEl.querySelectorAll("button:enabled")];
       if (step && bs.length) bs[(bs.indexOf(document.activeElement) + step + bs.length) % bs.length].focus();
     });
-    const face = $("face");
-    for (const [i, line] of INTRO.entries()) {
-      quizEl.innerHTML = `<div class="top"><p class="q">${line}</p><button class="start">${i < INTRO.length - 1 ? "Next · Següent · Siguiente" : "Start · Comença · Empezar"}</button></div>`;
-      quizEl.classList.remove("hide");
-      face.classList.add("talk");
-      const hush = setTimeout(() => face.classList.remove("talk"), line.length * 45);
-      if (i === INTRO.length - 1) { face.classList.add("hehe"); pop("hehe", 530, 235, 30, 4); }
-      const next = quizEl.querySelector("button"); next.focus();
-      await new Promise((res) => { next.onclick = res; });
-      clearTimeout(hush);
-    }
-    quizEl.classList.add("hide");
-    face.remove(); dogEl.style.display = shadowEl.style.display = "";
+    await speak(INTRO, "Start · Comença · Empezar", 2);
     await barkFor("WOOF!", 2); settle();
     for (const [n, q] of QUIZ.entries()) {
       await ask(q, n);
@@ -1170,11 +1183,20 @@ svg { display: block; width: 100vw; height: 100vh; }
       await moveTo(330, "walk", 200); dog.facing = 1;
       sweepMess(1); await wait(1100);
     }
-    $("presents").classList.remove("hide");
-    await presentRoutine("pr1", 578);
+    await speak(OUTRO, "Open · Obre'l · Ábrelo", 1);
+    $("presents").classList.remove("hide"); $("studio").classList.add("tense");
+    for (const n of [3, 2, 1]) {
+      quizEl.innerHTML = `<div class="top"><p class="count">${n}</p></div>`;
+      quizEl.classList.remove("hide"); dog.vy = -200;
+      await wait(1000);
+    }
+    $("studio").classList.remove("tense");
+    // Their present (the green one) opens safely; then he wrecks someone else's.
+    $("pr2").setAttribute("opacity", "0");
     quizEl.innerHTML = `<div class="ticket"><img src="${TICKET.img}" alt=""><div><p>Tickets! Entrades! ¡Entradas!</p><p class="artist">${TICKET.artist}</p><p>${TICKET.where}</p><p>${TICKET.when}</p></div></div>`;
     quizEl.classList.remove("hide");
     for (let i = 0; i < 6; i++) burst("paper", 120 + i * 112, 250, 14);
+    await wait(1500); await presentRoutine("pr1", 578);
     await zoomies(4); await moveTo(330, "walk", 140); dog.facing = 1; dog.wag = 16; dog.wagAmp = 24;
   }
   SCENES.quiz = {
@@ -1193,9 +1215,9 @@ svg { display: block; width: 100vw; height: 100vh; }
       P.dTorso.style.cssText = "--coat:#1E1E22";
       P.dOutfit.innerHTML = `<path d="M62 -100 L48 -112 V-88 Z M62 -100 L76 -112 V-88 Z" fill="#F7C948"/><circle cx="62" cy="-100" r="4" fill="#C98A12"/>`;
       buildPresents();
-      // His face to camera for the intro; the side-on dog takes over when the quiz starts.
+      // His face to camera for the speeches; the side-on dog does everything else.
       dogEl.style.display = shadowEl.style.display = "none";
-      const face = el("g", { id: "face", transform: "translate(257 134) scale(.8)" }); $("fx").before(face);
+      face = el("g", { id: "face", transform: "translate(257 134) scale(.8)" });
       // The picture is cut off at both sides, so the mask fades its edges into the set.
       face.innerHTML = `<defs><linearGradient id="edgeG"><stop offset="0" stop-color="#000"/><stop offset=".1" stop-color="#fff"/><stop offset=".92" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
         <mask id="edgeM"><rect width="356" height="400" fill="url(#edgeG)"/></mask></defs>
