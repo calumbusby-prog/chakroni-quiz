@@ -1056,7 +1056,7 @@ svg { display: block; width: 100vw; height: 100vh; }
 
   // ---------- quiz: Who Wants to Be a Millionaire, hosted by Chakroni, with concert tickets as the top prize ----------
   const TICKET = { artist: "Tash Sultana", where: "Movistar Arena, Madrid", when: "31 / 3 / 2027 · 21:00", img: "ticket.jpg" };
-  // ok = position of the right answer, counting from 0. win = what he does when it's right.
+  // ok = position of the right answer, counting from 0, or a list when several are right. win = what he does when it's right.
   const QUIZ = [
     { prize: "100", lang: "en", q: "What is my favourite thing to destroy?", a: ["The sofa", "Your slippers", "A cardboard tube", "The patriarchy"], ok: 2, win: () => tubeRoutine() },
     { prize: "500", lang: "ca", q: "Per què cap dels altres amos de gossos del parc del Putxet, a Barcelona, no em volia cuidar?", a: ["Perquè donava massa problemes", "Perquè era massa bo per a ells", "Perquè vaig néixer a Madrid", "Perquè em cago a terra"], ok: 1, win: () => barkFor("MASSA BO!", 2) },
@@ -1067,10 +1067,10 @@ svg { display: block; width: 100vw; height: 100vh; }
     { prize: "32.000", lang: "en", q: "Why did Dobbie break up with me?", a: ["She had an affair", "I shat on her floor", "I was too handsome for her", "Toilet roll tube"], ok: 1, win: () => barkFor("WORTH IT!", 2) },
     { prize: "40.000", lang: "en", q: "Who is my favourite person in the whole world?", a: ["Enola", "Calum", "Hippopotamo", "Scott McTominay"], ok: 3, win: () => barkFor("McTOMINAY!", 3) },
     { prize: "50.000", lang: "es", q: "Si la gente grita «¡otra, otra!», ¿dónde está?", a: ["En el dentista", "En Hacienda", "En un concierto", "En el veterinario"], ok: 2, win: () => headbang(2.4) },
-    { prize: "250.000", lang: "en", q: "Which city té el Retiro, el Prado y cenas a las once?", a: ["Girona", "Madrid", "Melbourne", "Birmingham"], ok: 1, win: () => barkFor("¡OLÉ!", 2) },
+    { prize: "250.000", lang: "en", q: "Why do you never take me to Scotland?", a: ["Because you don't love me", "Because of Brexit", "Because there's no Gosbi there", "Because I would eat all the sausage rolls"], ok: [1, 3], win: () => barkFor("SAUSAGE ROLLS!", 2) },
     { prize: "1.000.000", lang: "en", q: "Who plays guitarra, trompeta i bateria, all looped, sense banda?", a: ["Rosalía", "Chakroni", "Estopa", "Tash Sultana"], ok: 3, win: () => headbang(3) },
   ];
-  console.assert(QUIZ.every((q) => q.a.length === 4 && q.a[q.ok]), "a quiz question needs 4 answers and a right one");
+  console.assert(QUIZ.every((q) => q.a.length === 4 && [q.ok].flat().every((i) => q.a[i])), "a quiz question needs 4 answers and a right one");
   const INTRO = [
     "Welcome to Who Wants to Be a Millionaire!",
     "Answer all the questions to win a million euros and claim your Christmas present.",
@@ -1098,21 +1098,24 @@ svg { display: block; width: 100vw; height: 100vh; }
       if (b.classList.contains("picked")) { b.classList.remove("picked"); hint.textContent = ""; }
     });
     let locked = false;
-    const wrongOnes = () => bs.filter((b, i) => i !== ok && !b.disabled);
+    const right = [ok].flat().map((i) => bs[i]);
+    const wrongOnes = () => bs.filter((b) => !right.includes(b) && !b.disabled);
     const help = [
       () => {
         const wrong = wrongOnes();
-        wrong.splice(Math.floor(Math.random() * wrong.length), 1);
+        if (right.length === 1) wrong.splice(Math.floor(Math.random() * wrong.length), 1);
         wrong.forEach((b) => { b.disabled = true; });
       },
-      () => { popHead("ring ring!", 22); hint.textContent = FRIEND[lang]("ABCD"[ok]); },
+      () => { popHead("ring ring!", 22); hint.textContent = FRIEND[lang](right.map((b) => "ABCD"[bs.indexOf(b)]).join(" & ")); },
       () => {
         // The right answer always gets the most votes; the wrong ones share what is left.
         const wrong = wrongOnes();
-        let left = 100;
-        const vote = (b, n) => { b.insertAdjacentHTML("beforeend", `<i>${n}%</i>`); left -= n; };
-        vote(bs[ok], wrong.length ? Math.round(rand(52, 74)) : 100);
-        wrong.forEach((b, i) => vote(b, i === wrong.length - 1 ? left : Math.round(left * rand(.2, .6))));
+        const share = (list, left) => list.forEach((b, i) => {
+          const n = i === list.length - 1 ? left : Math.round(left * rand(.3, .5));
+          b.insertAdjacentHTML("beforeend", `<i>${n}%</i>`); left -= n;
+        });
+        const votes = !wrong.length ? 100 : right.length > 1 ? 80 : Math.round(rand(52, 74));
+        share(right, votes); share(wrong, 100 - votes);
       },
     ];
     quizEl.querySelectorAll(".side button").forEach((b, i) => {
@@ -1123,15 +1126,15 @@ svg { display: block; width: 100vw; height: 100vh; }
       };
     });
     bs[0].focus();
-    return new Promise((res) => bs.forEach((b, i) => {
+    return new Promise((res) => bs.forEach((b) => {
       b.onclick = async () => {
         if (locked) return;
         if (!b.classList.contains("picked")) { unpick(); b.classList.add("picked"); hint.textContent = FINAL[lang]; return; }
         locked = true; hint.textContent = "…"; $("studio").classList.add("tense"); dog.tilt = 14;
         await wait(2400);
         $("studio").classList.remove("tense"); dog.tilt = 0; unpick();
-        if (i === ok) {
-          b.classList.add("right"); popHead("★", 30);
+        if (right.includes(b)) {
+          right.forEach((x) => x.classList.add("right")); popHead("★", 30);
           await wait(1500); quizEl.classList.add("hide"); return res();
         }
         b.disabled = true; locked = false;
